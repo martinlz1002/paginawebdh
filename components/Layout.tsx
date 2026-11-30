@@ -72,7 +72,7 @@ export default function Layout({
         <Header />
 
         {/* Aviso global de mantenimiento */}
-        <MaintenanceNotice />
+        {/*<MaintenanceNotice />*/}
 
         {/* Avisos existentes */}
         <EmailVerificationNotice />
