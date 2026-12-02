@@ -914,12 +914,25 @@ if (!notificationUrl) {
       };
       if (marketplaceFee > 0) preferenceBody.marketplace_fee = marketplaceFee;
 
+      // Device ID de Mercado Pago enviado desde el frontend.
+      // Es opcional: si no está disponible, el checkout continúa normalmente.
+      const deviceSessionHeader = req.headers["x-meli-session-id"];
+      const deviceSessionId = Array.isArray(deviceSessionHeader)
+        ? deviceSessionHeader[0]
+        : deviceSessionHeader;
+
+      const mercadoPagoHeaders: Record<string, string> = {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      };
+
+      if (typeof deviceSessionId === "string" && deviceSessionId.trim()) {
+        mercadoPagoHeaders["X-meli-session-id"] = deviceSessionId.trim();
+      }
+
       const preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
+        headers: mercadoPagoHeaders,
         body: JSON.stringify(preferenceBody),
       });
       const preference = await preferenceResponse.json();
