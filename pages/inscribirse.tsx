@@ -1,6 +1,7 @@
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import { getAuth, onAuthStateChanged, User } from "firebase/auth";
 import {
   doc,
@@ -406,11 +407,30 @@ const mostrarSeleccionPlayera =
 
     const idToken = await user.getIdToken();
 
+    // Device ID de Mercado Pago. Si el script aún está cargando,
+    // esperamos brevemente; nunca bloqueamos el checkout si no está disponible.
+    let deviceId = String(
+      (window as any).MP_DEVICE_SESSION_ID || ""
+    ).trim();
+
+    if (paymentProvider === "mercadopago" && !deviceId) {
+      const deadline = Date.now() + 2000;
+      while (!deviceId && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        deviceId = String(
+          (window as any).MP_DEVICE_SESSION_ID || ""
+        ).trim();
+      }
+    }
+
 const res = await fetch("/api/checkout_sessions", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
     Authorization: `Bearer ${idToken}`,
+    ...(paymentProvider === "mercadopago" && deviceId
+      ? { "X-meli-session-id": deviceId }
+      : {}),
   },
   body: JSON.stringify({
     carreraId: carrera.id,
@@ -528,6 +548,11 @@ const hayResultados = carreraFinalizada && resultadosPublicado && !!resultadosUr
 
   return (
   <div className="min-h-screen bg-dh-bg">
+    <Script
+      src="https://www.mercadopago.com/v2/security.js"
+      strategy="afterInteractive"
+      {...({ view: "checkout" } as any)}
+    />
     {/* Banner */}
     {carrera.bannerUrl ? (
       <div className="relative w-full h-80">

@@ -1942,6 +1942,11 @@ await db.runTransaction(async (tx) => {
 
 
 
+        const deviceHeader = req.headers["x-meli-session-id"];
+        const deviceId = String(
+          Array.isArray(deviceHeader) ? deviceHeader[0] || "" : deviceHeader || ""
+        ).trim();
+
         const preferenceResponse = await fetch("https\://api.mercadopago.com/checkout/preferences", {
 
           method: "POST",
@@ -1951,6 +1956,8 @@ await db.runTransaction(async (tx) => {
             Authorization: `Bearer ${accessToken}`,
 
             "Content-Type": "application/json",
+
+            ...(deviceId ? { "X-meli-session-id": deviceId } : {}),
 
           },
 
