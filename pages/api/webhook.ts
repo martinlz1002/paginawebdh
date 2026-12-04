@@ -245,6 +245,39 @@ async function markPaymentStatus(
     `[webhook] Buscando inscripción para sessionId=${sessionId}, status=${status}`
   );
 
+  // Recuperar los detalles reales del pago desde Stripe.
+  let stripeSession: Stripe.Checkout.Session | null = null;
+  let paymentDetails: Record<string, any> = {};
+  try {
+    stripeSession = await stripe.checkout.sessions.retrieve(sessionId, {
+      expand: ["payment_intent.payment_method", "payment_intent.latest_charge"],
+    });
+    const pi: any = stripeSession.payment_intent;
+    const pm: any = pi && typeof pi === "object" ? pi.payment_method : null;
+    const charge: any = pi && typeof pi === "object" && pi.latest_charge && typeof pi.latest_charge === "object"
+      ? pi.latest_charge : null;
+    const chargeDetails = charge?.payment_method_details || {};
+    const card = pm?.card || chargeDetails?.card || {};
+    paymentDetails = {
+      paymentIntentId: pi && typeof pi === "object" ? pi.id : (typeof pi === "string" ? pi : null),
+      paymentAmount: typeof stripeSession.amount_total === "number" ? stripeSession.amount_total / 100 : null,
+      paymentCurrency: stripeSession.currency || "mxn",
+      paymentMethod: pm?.type || chargeDetails?.type || (stripeSession.payment_method_types || [])[0] || null,
+      cardBrand: card.brand || null,
+      cardLast4: card.last4 || null,
+      cardFunding: card.funding || null,
+      paymentApprovedAtProvider: charge?.created
+        ? new Date(charge.created * 1000).toISOString()
+        : (pi && typeof pi === "object" && pi.created
+          ? new Date(pi.created * 1000).toISOString()
+          : (stripeSession.created ? new Date(stripeSession.created * 1000).toISOString() : null)),
+    };
+  } catch (detailError) {
+    console.error("[webhook] No se pudieron recuperar detalles extendidos de Stripe:", detailError);
+  }
+
+  // Buscar las inscripciones vinculadas a esta Checkout Session.
+  // Esta consulta debe realizarse antes de usar snap.empty / snap.docs.
   const snap = await getInscripcionesBySessionId(sessionId);
 
   if (snap.empty) {
@@ -339,6 +372,17 @@ async function markPaymentStatus(
 
         tx.update(ref, {
           paymentStatus: "paid",
+          paymentProvider: "stripe",
+          paymentId: paymentDetails.paymentIntentId || data.paymentId || null,
+          paymentIntentId: paymentDetails.paymentIntentId || null,
+          paymentAmount: paymentDetails.paymentAmount ?? data.totalCobrado ?? null,
+          paymentCurrency: paymentDetails.paymentCurrency || data.registrationCurrency || "MXN",
+          paymentMethod: paymentDetails.paymentMethod || null,
+          cardBrand: paymentDetails.cardBrand || null,
+          cardLast4: paymentDetails.cardLast4 || null,
+          cardFunding: paymentDetails.cardFunding || null,
+          paymentApprovedAt: FieldValue.serverTimestamp(),
+          paymentApprovedAtProvider: paymentDetails.paymentApprovedAtProvider || null,
           competitorNumber: assigned,
           ficha: assigned,
           bib: assigned,

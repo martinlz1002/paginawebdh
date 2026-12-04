@@ -63,6 +63,20 @@ telefonoEmergencia?: string;
   timestamp: Date;
   sessionId?: string | null;
   paymentStatus?: string;
+  paymentProvider?: string;
+  paymentMethod?: string;
+  paymentType?: string;
+  paymentAmount?: number | null;
+  registrationPrice?: number | null;
+  neto?: number | null;
+  comisionDHTime?: number | null;
+  totalCobrado?: number | null;
+  paymentId?: string | null;
+  paymentIntentId?: string | null;
+  paymentApprovedAt?: Date | null;
+  cardBrand?: string | null;
+  cardLast4?: string | null;
+  cardFunding?: string | null;
 
   competitorNumber: number;
   ficha?: number | null;
@@ -405,6 +419,20 @@ const categoriasDisponibles = useMemo(() => {
             timestamp: ts,
             sessionId: raw.sessionId ?? null,
             paymentStatus,
+            paymentProvider: raw.paymentProvider ?? "",
+            paymentMethod: raw.paymentMethod ?? "",
+            paymentType: raw.paymentType ?? "",
+            paymentAmount: Number.isFinite(Number(raw.paymentAmount)) ? Number(raw.paymentAmount) : null,
+            registrationPrice: Number.isFinite(Number(raw.registrationPrice)) ? Number(raw.registrationPrice) : null,
+            neto: Number.isFinite(Number(raw.neto)) ? Number(raw.neto) : null,
+            comisionDHTime: Number.isFinite(Number(raw.comisionDHTime)) ? Number(raw.comisionDHTime) : null,
+            totalCobrado: Number.isFinite(Number(raw.totalCobrado)) ? Number(raw.totalCobrado) : null,
+            paymentId: raw.paymentId ?? null,
+            paymentIntentId: raw.paymentIntentId ?? null,
+            paymentApprovedAt: safeDateFromAny(raw.paymentApprovedAt),
+            cardBrand: raw.cardBrand ?? null,
+            cardLast4: raw.cardLast4 ?? null,
+            cardFunding: raw.cardFunding ?? null,
             competitorNumber: num,
             ficha: Number.isFinite(Number(raw.ficha)) ? Number(raw.ficha) : null,
             bib: Number.isFinite(Number(raw.bib)) ? Number(raw.bib) : null,
@@ -759,6 +787,20 @@ TelefonoEmergencia: i.telefonoEmergencia ?? "",
       FechaNacimiento: i.perfil.fechaNacimiento ? i.perfil.fechaNacimiento.toLocaleDateString("es-MX") : "",
       Email: i.perfil.email ?? "",
       PaymentStatus: i.paymentStatus ?? "desconocido",
+      ProveedorPago: i.paymentProvider ?? "",
+      MetodoPago: i.paymentMethod ?? "",
+      TipoPago: i.paymentType ?? "",
+      PrecioInscripcion: i.registrationPrice ?? "",
+      Neto: i.neto ?? "",
+      ComisionDHTime: i.comisionDHTime ?? "",
+      TotalCobrado: i.totalCobrado ?? i.paymentAmount ?? "",
+      ImporteConfirmadoPasarela: i.paymentAmount ?? "",
+      MarcaTarjeta: i.cardBrand ?? "",
+      Ultimos4Tarjeta: i.cardLast4 ?? "",
+      TipoTarjeta: i.cardFunding ?? "",
+      PaymentId: i.paymentId ?? "",
+      PaymentIntentId: i.paymentIntentId ?? "",
+      FechaPago: i.paymentApprovedAt ? i.paymentApprovedAt.toLocaleString("es-MX") : "",
       Evento: selectedCarreraInfo?.titulo ?? "",
       Registrado: i.timestamp.toLocaleString("es-MX"),
     }));

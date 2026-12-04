@@ -1390,6 +1390,13 @@ const unit_amount =
         distancia: norm(distancia),
         ruta: norm(distancia),
         paymentProvider: paymentConfig.paymentProvider,
+        // Snapshot financiero: no cambia aunque después se edite el precio de la categoría.
+        registrationPrice: neto,
+        registrationCurrency: "MXN",
+        registrationPriceAt: admin.firestore.FieldValue.serverTimestamp(),
+        neto,
+        comisionDHTime,
+        totalCobrado: unit_amount / 100,
         paymentStatus: "pending",
         paymentId: null,
         preferenceId: null,
@@ -1827,6 +1834,11 @@ await db.runTransaction(async (tx) => {
     mercadoPagoUserId: expectedSellerId,
     expectedAmount: total,
     currency: "MXN",
+    registrationPrice: neto,
+    neto,
+    comisionDHTime,
+    totalCobrado: total,
+    registrationCurrency: "MXN",
     preferenceId: null,
     paymentId: null,
     status: "creating",
@@ -2597,6 +2609,8 @@ await db.runTransaction(async (tx) => {
 
           paymentProvider: "stripe",
           inscripcionId: inscripcionRef.id,
+          registrationPrice: String(neto),
+          registrationCurrency: "MXN",
 
         },
 

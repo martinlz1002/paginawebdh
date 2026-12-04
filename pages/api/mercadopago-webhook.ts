@@ -1037,6 +1037,8 @@ await db.runTransaction(async (transaction) => {
     preferenceId: validPreferenceId,
     paymentAmount: transactionAmount,
     paymentCurrency,
+    paymentMethod: payment.payment_method_id || null,
+    paymentType: payment.payment_type_id || null,
     approvedAt: now,
     updatedAt: now,
   });
@@ -1056,6 +1058,8 @@ await db.runTransaction(async (transaction) => {
     paymentApprovedAt: now,
     paymentAmount: transactionAmount,
     paymentCurrency,
+    paymentApprovedAmount: transactionAmount,
+    paymentApprovedAtProvider: payment.date_approved || null,
 
     // NÚMERO DEL COMPETIDOR
     competitorNumber: assignedNumber,
