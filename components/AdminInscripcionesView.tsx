@@ -91,6 +91,36 @@ function fullName(nombre?: string, paterno?: string, materno?: string) {
     .trim();
 }
 
+// Obtiene el precio ACTUAL configurado para la distancia y categoría
+// de la inscripción. No utiliza el precio histórico guardado al pagar.
+function getPrecioActualInscripcion(
+  carrera: CarreraData | null | undefined,
+  ruta?: string,
+  categoria?: string
+): number | null {
+  if (!carrera || !Array.isArray((carrera as any).distancias)) return null;
+
+  const normalizar = (valor: unknown) =>
+    String(valor ?? "")
+      .trim()
+      .toLocaleLowerCase("es-MX")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const distancia = (carrera as any).distancias.find(
+    (d: any) => normalizar(d.distancia) === normalizar(ruta)
+  );
+  if (!distancia || !Array.isArray(distancia.categorias)) return null;
+
+  const categoriaActual = distancia.categorias.find(
+    (c: any) => normalizar(c.nombre) === normalizar(categoria)
+  );
+  if (!categoriaActual) return null;
+
+  const precio = Number(categoriaActual.price);
+  return Number.isFinite(precio) && precio >= 0 ? precio : null;
+}
+
 function safeDateFromAny(v: any): Date | null {
   if (!v) return null;
   if (v instanceof Date) return v;
@@ -765,7 +795,20 @@ telefonoEmergencia: it.telefonoEmergencia || "",
 
 
   const exportExcel = () => {
-    const rows = visible.map((i) => ({
+    const rows = visible.map((i) => {
+      const precioActual = getPrecioActualInscripcion(
+        selectedCarreraInfo,
+        i.ruta ?? i.perfil.ruta,
+        i.categoria
+      );
+      const totalCobrado = i.totalCobrado ?? i.paymentAmount ?? null;
+      const comisionesTotales =
+        precioActual !== null && totalCobrado !== null &&
+        Number.isFinite(Number(totalCobrado))
+          ? Math.round((Number(totalCobrado) - precioActual) * 100) / 100
+          : null;
+
+      return {
       Ficha: i.ficha ?? i.competitorNumber,
       Bib: i.bib ?? i.competitorNumber,
       Nombre: i.perfil.nombre ?? "",
@@ -790,11 +833,9 @@ TelefonoEmergencia: i.telefonoEmergencia ?? "",
       ProveedorPago: i.paymentProvider ?? "",
       MetodoPago: i.paymentMethod ?? "",
       TipoPago: i.paymentType ?? "",
-      PrecioInscripcion: i.registrationPrice ?? "",
-      Neto: i.neto ?? "",
-      ComisionDHTime: i.comisionDHTime ?? "",
-      TotalCobrado: i.totalCobrado ?? i.paymentAmount ?? "",
-      ImporteConfirmadoPasarela: i.paymentAmount ?? "",
+      PrecioInscripcionActual: precioActual ?? "",
+      ComisionesTotales: comisionesTotales ?? "",
+      TotalCobrado: totalCobrado ?? "",
       MarcaTarjeta: i.cardBrand ?? "",
       Ultimos4Tarjeta: i.cardLast4 ?? "",
       TipoTarjeta: i.cardFunding ?? "",
@@ -803,7 +844,8 @@ TelefonoEmergencia: i.telefonoEmergencia ?? "",
       FechaPago: i.paymentApprovedAt ? i.paymentApprovedAt.toLocaleString("es-MX") : "",
       Evento: selectedCarreraInfo?.titulo ?? "",
       Registrado: i.timestamp.toLocaleString("es-MX"),
-    }));
+    };
+    });
 
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
