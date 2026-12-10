@@ -611,8 +611,50 @@ if (!paymentResponse.ok) {
      */
 
     const paymentExternalReference = String(
-  payment.external_reference || ""
-).trim();
+      payment.external_reference || ""
+    ).trim();
+
+    // El pago debe identificar el mismo intento y la misma inscripción.
+    // Para este caso, Mercado Pago devuelve ambos datos en metadata.
+    const paymentMetadataAttemptId = String(
+      payment.metadata?.attempt_id || ""
+    ).trim();
+
+    const paymentMetadataInscripcionId = String(
+      payment.metadata?.inscripcion_id || ""
+    ).trim();
+
+    const attemptInscripcionId = String(
+      attempt.inscripcionId || ""
+    ).trim();
+
+    if (!attemptInscripcionId) {
+      return res.status(409).json({
+        error: "El PaymentAttempt no tiene inscripcionId",
+      });
+    }
+
+    if (
+      paymentMetadataAttemptId &&
+      paymentMetadataAttemptId !== attemptId
+    ) {
+      return res.status(409).json({
+        error: "El attempt_id del pago no coincide con el PaymentAttempt enviado",
+        paymentAttemptId: attemptId,
+        paymentMetadataAttemptId,
+      });
+    }
+
+    if (
+      paymentMetadataInscripcionId &&
+      paymentMetadataInscripcionId !== attemptInscripcionId
+    ) {
+      return res.status(409).json({
+        error: "La inscripción indicada por Mercado Pago no coincide con el PaymentAttempt",
+        attemptInscripcionId,
+        paymentMetadataInscripcionId,
+      });
+    }
 
 const suppliedPaymentId = Boolean(paymentIdFromRequest);
 
@@ -767,28 +809,32 @@ if (
      * ========================================================
      */
 
-    const inscripcionesSnap = await db
+    // No buscamos por inscripciones.paymentAttemptId porque puede conservar
+    // el ID de un intento anterior. El vínculo autoritativo del intento
+    // recuperado es paymentAttempts.inscripcionId.
+    const inscripcionDoc = db
       .collection("inscripciones")
-      .where("paymentAttemptId", "==", attemptId)
-      .limit(2)
-      .get();
+      .doc(attemptInscripcionId);
 
-    if (inscripcionesSnap.empty) {
+    const inscripcionSnap = await inscripcionDoc.get();
+
+    if (!inscripcionSnap.exists) {
       return res.status(404).json({
-        error:
-          "No se encontró una inscripción asociada al intento",
+        error: "No existe la inscripción indicada en paymentAttempts.inscripcionId",
+        inscripcionId: attemptInscripcionId,
       });
     }
 
-    if (inscripcionesSnap.size !== 1) {
+    const inscripcionData = inscripcionSnap.data()!;
+
+    if (
+      String(inscripcionData.carreraId || "") !==
+      String(attempt.carreraId || "")
+    ) {
       return res.status(409).json({
-        error:
-          "El intento está asociado a más de una inscripción",
+        error: "La carrera de la inscripción no coincide con la del PaymentAttempt",
       });
     }
-
-    const inscripcionDoc =
-      inscripcionesSnap.docs[0];
 
     /**
      * ========================================================
@@ -801,7 +847,7 @@ if (
 
     await db.runTransaction(async (transaction) => {
       const freshAttemptSnap = await transaction.get(attemptRef);
-      const freshInscripcionSnap = await transaction.get(inscripcionDoc.ref);
+      const freshInscripcionSnap = await transaction.get(inscripcionDoc);
 
       if (!freshAttemptSnap.exists || !freshInscripcionSnap.exists) {
         throw new Error("El intento o la inscripción ya no existen");
@@ -812,9 +858,10 @@ if (
 
       if (
         String(freshAttempt.paymentProvider || "").toLowerCase() !== "mercadopago" ||
-        String(freshInscripcion.paymentAttemptId || "") !== attemptId
+        String(freshAttempt.inscripcionId || "") !== inscripcionDoc.id ||
+        String(freshAttempt.carreraId || "") !== String(freshInscripcion.carreraId || "")
       ) {
-        throw new Error("El intento y la inscripción no coinciden");
+        throw new Error("El PaymentAttempt no corresponde a esta inscripción");
       }
 
       if (
@@ -867,7 +914,7 @@ if (
         updatedAt: now,
       });
 
-      transaction.update(inscripcionDoc.ref, {
+      transaction.update(inscripcionDoc, {
         paymentStatus: "paid",
         paymentProvider: "mercadopago",
         paymentAttemptId: attemptId,
