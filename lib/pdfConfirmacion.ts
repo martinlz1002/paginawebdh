@@ -1,5 +1,5 @@
 
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 export interface InscView {
   id: string;
@@ -31,42 +31,25 @@ export default async function generarPDF(insc: InscView) {
   let page = doc.addPage([pageWidth, pageHeight]);
 
   const { width, height } = page.getSize();
-  const margin = 35;
+  let margin = 35;
 
   // ==========================================
   // CONFIGURACIÓN DE CARRERA ESPECIAL
   // ==========================================
 
-  const esAltata =
-    insc.titulo.trim().toLowerCase() ===
-    'carrera altata 130 6ta. 2026'.toLowerCase();
+  // Diseño especial exclusivo para Tour de la Sirena.
+  // Se detecta por fragmento para no depender del título exacto guardado en Firestore.
+  const esTourSirena = insc.titulo.trim().toLowerCase().includes('tour de la sirena');
 
-  console.log('¿Carrera Altata especial?', esAltata);
+  console.log('¿PDF especial Tour de la Sirena?', esTourSirena);
 
-  // Altata necesita una composición más compacta para conservar
-  // el texto legal completo entre las dos filas de patrocinadores.
-  // Las demás carreras mantienen exactamente su tamaño anterior.
-  const fontSize = esAltata ? 9 : 12;
-  const lineHeight = fontSize * (esAltata ? 1.15 : 1.3);
+  margin = esTourSirena ? 43 : 35;
+  const fontSize = esTourSirena ? 9.2 : 12;
+  const lineHeight = fontSize * (esTourSirena ? 1.15 : 1.3);
   const maxWidth = width - margin * 2;
 
   const normalFont = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
-
-  // ==========================================
-  // LOGOS DE PATROCINADORES
-  // ==========================================
-
-  const logosAltata = [
-    '/Altateno.png',
-    '/CLN_Apparels.png',
-    '/Impulsa.png',
-    '/Lafher_Inmobiliaria.png',
-    '/Panchito_Ritz.png',
-    '/RefripartesMX.png',
-    '/VP_Racing_Fuels.png',
-    '/Welding_Fab.png',
-  ];
 
   // ==========================================
   // HELPER: INSERTAR IMAGEN EN PDF
@@ -187,31 +170,14 @@ export default async function generarPDF(insc: InscView) {
   }
 
   // ==========================================
-  // FONDO DECORATIVO EXCLUSIVO DE ALTATA
+  // FONDO EXCLUSIVO TOUR DE LA SIRENA
   // ==========================================
 
-  if (esAltata) {
-    const fondoResponse = await fetch('/fondo-altata.jpeg');
-
-    if (!fondoResponse.ok) {
-      throw new Error(
-        `No se pudo cargar /fondo-altata.jpeg: HTTP ${fondoResponse.status}`
-      );
-    }
-
-    const fondoBytes = await fondoResponse.arrayBuffer();
-    const fondoImage = await doc.embedJpg(fondoBytes);
-
-    // El fondo cubre toda la hoja. Se adapta al tamaño A4.
-    // Se dibuja antes de los logos y del texto para mantenerlos encima.
-    page.drawImage(fondoImage, {
-      x: 0,
-      y: 0,
-      width,
-      height,
-    });
-
-    console.log('✅ Fondo deportivo de Altata incorporado');
+  if (esTourSirena) {
+    // Fondo gráfico A4 con marco racing, bandera a cuadros y acentos fucsia/turquesa.
+    // Guardar el recurso como public/fondo-tour-sirena.png
+    const fondoSirena = await cargarLogoLocal('/fondo-tour-sirena.png');
+    page.drawImage(fondoSirena, { x: 0, y: 0, width, height });
   }
 
   // ==========================================
@@ -220,211 +186,54 @@ export default async function generarPDF(insc: InscView) {
 
   let y = height - margin;
 
-  if (esAltata) {
-    console.group('🖼️ LOGOS CARRERA ALTATA');
+  if (esTourSirena) {
+    // Logo de evento cargado desde public. Coloca el archivo con este nombre:
+    // public/logo-tour-de-la-sirena.webp
+    const logoSirena = await cargarLogoLocal('/logo-tour-de-la-sirena.webp');
+    // Logo prominente con proporción conservada, sobre el área decorativa superior.
+    drawLogoFit(logoSirena, (width - 155) / 2, height - 190, 155, 145);
 
-    // ------------------------------------------
-    // LOGO PRINCIPAL DE ALTATA
-    // ------------------------------------------
-
-    // El logo principal queda dentro de la zona blanca superior.
-    const mainLogoWidth = 250;
-    const mainLogoHeight = 75;
-
-    const mainLogoY = height - 125 - mainLogoHeight;
-
-    try {
-      if (insc.imagenUrl && insc.imagenUrl.trim() !== '') {
-        const originalUrl = new URL(insc.imagenUrl);
-
-        if (originalUrl.protocol !== 'https:') {
-          throw new Error('La URL del logo debe utilizar HTTPS');
-        }
-
-        const proxyUrl =
-          `/api/proxy-image?url=${encodeURIComponent(insc.imagenUrl)}`;
-
-        const response = await fetch(proxyUrl);
-
-        if (!response.ok) {
-          throw new Error(
-            `Error descargando logo principal: ${response.status}`
-          );
-        }
-
-        const bytes = await response.arrayBuffer();
-
-        const logoPrincipal = await embedImage(
-          bytes,
-          response.headers.get('content-type') || ''
-        );
-
-        drawLogoFit(
-          logoPrincipal,
-          (width - mainLogoWidth) / 2,
-          mainLogoY,
-          mainLogoWidth,
-          mainLogoHeight
-        );
-
-        console.log('✅ Logo principal de Altata incorporado');
-
-      } else {
-        throw new Error('La inscripción no tiene imagenUrl');
-      }
-
-    } catch (error) {
-      console.error('❌ Error cargando logo principal:', error);
-      throw error;
-    }
-
-    // ------------------------------------------
-    // CARGAR LOS 8 PATROCINADORES
-    // ------------------------------------------
-
-    const logosCargados: any[] = [];
-
-    for (const ruta of logosAltata) {
-      try {
-        const logo = await cargarLogoLocal(ruta);
-
-        logosCargados.push(logo);
-
-        console.log('✅ Logo cargado:', ruta);
-
-      } catch (error) {
-        console.error('❌ Error cargando patrocinador:', ruta, error);
-        throw error;
-      }
-    }
-
-    // Comprobar que estén los 8 patrocinadores.
-    if (logosCargados.length !== 8) {
-      throw new Error(
-        `Se esperaban 8 patrocinadores y se cargaron ${logosCargados.length}`
-      );
-    }
-
-    // ------------------------------------------
-    // LOS 8 PATROCINADORES EN LA PARTE INFERIOR
-    // Dos filas de cuatro, dentro de la zona blanca
-    // del marco y sin invadir el contenido central.
-    // ------------------------------------------
-
-    const sponsorWidth = maxWidth / 4;
-    const sponsorHeight = 30;
-    const sponsorGap = 8;
-
-    // Fila superior del bloque inferior: logos 1 al 4.
-    // Se baja el bloque completo para liberar más espacio a la carta.
-    const primeraFila = logosCargados.slice(0, 4);
-    const primeraFilaY = 175;
-
-    primeraFila.forEach((logo, index) => {
-      const x = margin + index * sponsorWidth;
-
-      drawLogoFit(
-        logo,
-        x + 5,
-        primeraFilaY,
-        sponsorWidth - 10,
-        sponsorHeight
-      );
+    const textoBanda = 'CONFIRMACIÓN DE INSCRIPCIÓN';
+    const textoBandaWidth = boldFont.widthOfTextAtSize(textoBanda, 10.5);
+    page.drawText(textoBanda, {
+      x: (width - textoBandaWidth) / 2,
+      y: height - 205,
+      font: boldFont,
+      size: 10.5,
+      color: rgb(0.80, 0.02, 0.31),
     });
 
-    // Fila inferior del bloque inferior: logos 5 al 8.
-    const segundaFila = logosCargados.slice(4, 8);
-    const segundaFilaY = primeraFilaY - sponsorHeight - sponsorGap;
-
-    segundaFila.forEach((logo, index) => {
-      const x = margin + index * sponsorWidth;
-
-      drawLogoFit(
-        logo,
-        x + 5,
-        segundaFilaY,
-        sponsorWidth - 10,
-        sponsorHeight
-      );
-    });
-
-    // El contenido comienza debajo del logo principal.
-    // Ya no hay patrocinadores entre el logo principal y la carta.
-    y = mainLogoY - 22;
-
-    console.log('Logo principal de Altata: arriba, tamaño grande');
-    console.log('Patrocinadores: 8 en la parte inferior, dos filas de cuatro');
-    console.log('Inicio del contenido central:', y);
-    console.log(
-      'Límite inferior del contenido:',
-      primeraFilaY + sponsorHeight + 12
-    );
-
-    console.groupEnd();
-
+    y = height - 235;
   } else {
-
-    // ==========================================
-    // LOGO NORMAL PARA LAS DEMÁS CARRERAS
-    // ==========================================
-
+    // Logo normal para el resto de las carreras.
     if (insc.imagenUrl && insc.imagenUrl.trim() !== '') {
       try {
         const originalUrl = new URL(insc.imagenUrl);
-
         if (originalUrl.protocol !== 'https:') {
           throw new Error('La URL del logo debe utilizar HTTPS');
         }
 
-        const proxyUrl =
-          `/api/proxy-image?url=${encodeURIComponent(insc.imagenUrl)}`;
-
+        const proxyUrl = `/api/proxy-image?url=${encodeURIComponent(insc.imagenUrl)}`;
         const response = await fetch(proxyUrl);
-
         if (!response.ok) {
-          throw new Error(
-            `Error del intermediario: ${response.status}`
-          );
+          throw new Error(`Error del intermediario: ${response.status}`);
         }
 
         const bytes = await response.arrayBuffer();
+        const logoImg = await embedImage(bytes, response.headers.get('content-type') || '');
 
-        const logoImg = await embedImage(
-          bytes,
-          response.headers.get('content-type') || ''
-        );
-
-        // Logo del evento centrado en la parte superior.
-        drawLogoFit(
-          logoImg,
-          (width - 145) / 2,
-          height - margin - 55,
-          145,
-          55
-        );
-
+        drawLogoFit(logoImg, (width - 145) / 2, height - margin - 55, 145, 55);
         y = height - margin - 73;
-
         console.log('✅ Logo de carrera incorporado');
-
       } catch (error) {
         console.error('❌ ERROR AL CARGAR LOGO DE CARRERA:', error);
       }
     }
 
-    // Logo DHTime independiente del logo del evento.
-    // Así también aparece si la carrera no tiene imagenUrl.
+    // Logo DHTime en esquina superior izquierda para las carreras normales.
     try {
       const logoDHTime = await cargarLogoLocal('/logo-pestañas.png');
-
-      drawLogoFit(
-        logoDHTime,
-        margin,
-        height - margin - 40,
-        150,
-        40
-      );
-
+      drawLogoFit(logoDHTime, margin, height - margin - 40, 150, 40);
       console.log('✅ Logo DHTime incorporado en esquina superior izquierda');
     } catch (logoError) {
       console.error('❌ No se pudo cargar el logo DHTime:', logoError);
@@ -441,15 +250,13 @@ export default async function generarPDF(insc: InscView) {
 
     // El límite coincide con el borde superior del bloque inferior
     // de patrocinadores, dejando un margen de seguridad.
-    const limiteInferior = esAltata
-      ? 175 + 30 + 12
-      : margin;
+    const limiteInferior = esTourSirena ? 48 : margin;
 
     if (y - espacioNecesario < limiteInferior) {
-      if (esAltata) {
+      if (esTourSirena) {
         throw new Error(
-          'El contenido de la carta Altata excede el espacio disponible. ' +
-          'Se detuvo la generación para evitar cortar texto o invadir los logos.'
+          'El contenido del PDF Tour de la Sirena excede el espacio disponible en una hoja. ' +
+          'Ajusta el texto o el tamaño de fuente antes de generar.'
         );
       }
 
@@ -571,6 +378,7 @@ export default async function generarPDF(insc: InscView) {
       y,
       font: normalFont,
       size: fontSize,
+      color: esTourSirena ? rgb(0.72, 0.02, 0.30) : rgb(0, 0, 0),
     });
 
     page.drawText(value, {
@@ -622,6 +430,7 @@ export default async function generarPDF(insc: InscView) {
     y,
     font: boldFont,
     size: fontSize,
+    color: esTourSirena ? rgb(0.76, 0.02, 0.32) : rgb(0, 0, 0),
   });
 
   y -= lineHeight;
@@ -661,6 +470,7 @@ export default async function generarPDF(insc: InscView) {
     y,
     font: boldFont,
     size: fontSize,
+    color: esTourSirena ? rgb(0.76, 0.02, 0.32) : rgb(0, 0, 0),
   });
 
   y -= lineHeight;
@@ -684,6 +494,7 @@ export default async function generarPDF(insc: InscView) {
     y,
     font: boldFont,
     size: fontSize,
+    color: esTourSirena ? rgb(0.76, 0.02, 0.32) : rgb(0, 0, 0),
   });
 
   y -= lineHeight;
@@ -713,9 +524,9 @@ export default async function generarPDF(insc: InscView) {
   console.log('📄 Páginas generadas:', doc.getPageCount());
   console.log('Espacio restante:', y);
 
-  if (esAltata && doc.getPageCount() !== 1) {
+  if (esTourSirena && doc.getPageCount() !== 1) {
     throw new Error(
-      'La confirmación especial de Altata debe tener una sola página.'
+      'La confirmación especial de Tour de la Sirena debe tener una sola página.'
     );
   }
 
