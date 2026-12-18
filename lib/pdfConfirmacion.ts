@@ -174,10 +174,37 @@ export default async function generarPDF(insc: InscView) {
   // ==========================================
 
   if (esTourSirena) {
-    // Fondo gráfico A4 con marco racing, bandera a cuadros y acentos fucsia/turquesa.
-    // Guardar el recurso como public/fondo-tour-sirena.png
-    const fondoSirena = await cargarLogoLocal('/fondo-tour-sirena.png');
-    page.drawImage(fondoSirena, { x: 0, y: 0, width, height });
+    // Fondo fotográfico de dunas, sin líneas ni marcos en las orillas.
+    // La imagen debe estar en: public/dunas_arena.jpeg
+    const fondoSirena = await cargarLogoLocal('/dunas_arena.jpeg');
+
+    // Escalar en modo "cover" conservando la proporción de la fotografía.
+    // La parte que sobresale de la página queda recortada automáticamente.
+    const escalaFondo = Math.max(
+      width / fondoSirena.width,
+      height / fondoSirena.height
+    );
+
+    const fondoWidth = fondoSirena.width * escalaFondo;
+    const fondoHeight = fondoSirena.height * escalaFondo;
+
+    page.drawImage(fondoSirena, {
+      x: (width - fondoWidth) / 2,
+      y: (height - fondoHeight) / 2,
+      width: fondoWidth,
+      height: fondoHeight,
+    });
+
+    // Panel blanco translúcido detrás de la información para facilitar la lectura.
+    // No dibuja borde, marco ni líneas alrededor de la hoja.
+    page.drawRectangle({
+      x: 24,
+      y: 45,
+      width: width - 48,
+      height: 575,
+      color: rgb(1, 1, 1),
+      opacity: 0.84,
+    });
   }
 
   // ==========================================
@@ -188,8 +215,8 @@ export default async function generarPDF(insc: InscView) {
 
   if (esTourSirena) {
     // Logo de evento cargado desde public. Coloca el archivo con este nombre:
-    // public/logo-tour-de-la-sirena.webp
-    const logoSirena = await cargarLogoLocal('/logo-tour-de-la-sirena.webp');
+    // public/logo-tour-de-la-sirena.png
+    const logoSirena = await cargarLogoLocal('/logo-tour-de-la-sirena.png');
     // Logo prominente con proporción conservada, sobre el área decorativa superior.
     drawLogoFit(logoSirena, (width - 155) / 2, height - 190, 155, 145);
 
